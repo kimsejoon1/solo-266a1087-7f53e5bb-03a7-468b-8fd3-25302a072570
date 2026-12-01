@@ -118,9 +118,10 @@ def test_fault_before_any_delivery_leaves_nothing(catalog):
     assert record.delivered == {}
 
 
-def test_fault_discards_staged_but_undelivered_bytes(catalog):
+def test_fault_retains_staged_but_undelivered_bytes(catalog):
     # Delivery order asks for the later tape member first, so the early file
-    # is staged and waiting when the second read faults.
+    # is staged and waiting when the second read faults.  The complete staged
+    # file is preserved for a later resume and counts against the limit.
     ids = ["tape-a:atlas/drawing.dxf", "tape-a:atlas/design.md"]
     record = run(
         catalog,
@@ -130,7 +131,9 @@ def test_fault_discards_staged_but_undelivered_bytes(catalog):
     )
     assert record.status == "failed"
     assert record.delivered == {}
-    assert record.failure["staged_discarded"] == 3_600
+    assert record.failure["staged_discarded"] == 0
+    assert record.failure["staged_retained"] == 3_600
+    assert record.resumable is True
 
 
 def test_fault_at_default_halfway_point(catalog):

@@ -8,6 +8,7 @@ import threading
 import time
 from io import BytesIO
 from pathlib import Path
+from typing import Any
 
 from flask import (
     Flask,
@@ -19,7 +20,17 @@ from flask import (
 )
 
 from .catalog import CatalogError, CatalogFile, CatalogStore
-from .executor import ExecutionError, RunRecord, check_download_allowed, execute_plan
+from .executor import (
+    DriveBusy,
+    ExecutionError,
+    ResumeBlocked,
+    RunRecord,
+    TapeDrive,
+    check_download_allowed,
+    execute_plan,
+    preview_resume,
+    resume_plan,
+)
 from .solver import PlanError, PlanItem, solve
 
 MAX_SELECTION = 8
@@ -34,18 +45,26 @@ class RunStore:
         self._lock = threading.Lock()
         self._runs: dict[str, RunRecord] = {}
         self._order: list[str] = []
+        self._resume_locks: dict[str, threading.Lock] = {}
 
     def put(self, record: RunRecord) -> None:
         with self._lock:
             self._runs[record.run_id] = record
             self._order.append(record.run_id)
+            self._resume_locks.setdefault(record.run_id, threading.Lock())
             while len(self._order) > self._limit:
                 dropped = self._order.pop(0)
                 self._runs.pop(dropped, None)
+                self._resume_locks.pop(dropped, None)
 
     def get(self, run_id: str) -> RunRecord | None:
         with self._lock:
             return self._runs.get(run_id)
+
+    def resume_lock(self, run_id: str) -> threading.Lock:
+        """One lock per run so duplicate resume requests execute only once."""
+        with self._lock:
+            return self._resume_locks.setdefault(run_id, threading.Lock())
 
 
 def create_app(*, volumes_dir: str | Path | None = None, testing: bool = False) -> Flask:
@@ -59,6 +78,7 @@ def create_app(*, volumes_dir: str | Path | None = None, testing: bool = False) 
     app.config["VOLUMES_DIR"] = str(root)
     app.extensions["catalog_store"] = CatalogStore(root)
     app.extensions["run_store"] = RunStore()
+    app.extensions["tape_drive"] = TapeDrive()
 
     @app.get("/")
     def index():
@@ -303,19 +323,126 @@ def create_app(*, volumes_dir: str | Path | None = None, testing: bool = False) 
                 fault_file_id=fault_file_id if fault_enabled else None,
                 fault_after_bytes=fault_after_bytes,
                 run_id=run_id,
+                drive=app.extensions["tape_drive"],
             )
+        except DriveBusy as exc:
+            return jsonify({"error": str(exc), "reason": "drive_busy"}), 409
         except (ExecutionError, PlanError) as exc:
             return jsonify({"error": str(exc)}), 500
 
         app.extensions["run_store"].put(record)
-        return jsonify(record.to_public())
+        return jsonify(_record_public(app, record))
 
     @app.get("/api/run/<run_id>")
     def api_run_status(run_id: str):
         record = app.extensions["run_store"].get(run_id)
         if record is None:
             return jsonify({"error": "找不到该次执行记录，可能已过期。"}), 404
-        return jsonify(record.to_public())
+        return jsonify(_record_public(app, record))
+
+    @app.post("/api/run/<run_id>/resume")
+    def api_run_resume(run_id: str):
+        run_store = app.extensions["run_store"]
+        record = run_store.get(run_id)
+        if record is None:
+            return jsonify({"error": "找不到该次执行记录，可能已过期。"}), 404
+        try:
+            catalog = app.extensions["catalog_store"].get()
+        except CatalogError as exc:
+            return jsonify({"error": str(exc)}), 503
+
+        selected = _selected_for_record(catalog, record)
+        if selected is None:
+            return jsonify({"error": "原方案引用的文件已不在样例卷中。"}), 409
+
+        lock = run_store.resume_lock(run_id)
+        # Serialise attempts for this round.  A duplicate request waits for the
+        # in-flight one, then sees the finished record and returns it without
+        # executing anything a second time.
+        if not lock.acquire(timeout=30):
+            return (
+                jsonify(
+                    {
+                        "error": "该轮已有一条续跑请求正在执行，请稍后查看结果。",
+                        "reason": "resume_in_progress",
+                    }
+                ),
+                409,
+            )
+        try:
+            record = run_store.get(run_id)
+            if record is None:
+                return jsonify({"error": "找不到该次执行记录，可能已过期。"}), 404
+            if record.status == "delivered":
+                if record.resumes:
+                    # Idempotent: the same resume request was already carried
+                    # out, so just return the finished record.
+                    return jsonify(_record_public(app, record))
+                return (
+                    jsonify({"error": "该轮已完整交付，没有可续跑的中断记录。"}),
+                    409,
+                )
+            if not record.resumable or record.resume_state is None:
+                return (
+                    jsonify({"error": "该轮没有可续跑的中断记录。"}),
+                    409,
+                )
+            drive = app.extensions["tape_drive"]
+            preview = preview_resume(record, drive)
+            if preview.get("blocked"):
+                # Do not mount or read anything: report the shortfall and keep
+                # the original download links intact.
+                return (
+                    jsonify(
+                        {
+                            "error": preview["blocked"]["message"],
+                            "reason": preview["blocked"]["reason"],
+                            "resume": preview,
+                            "record": _record_public(app, record),
+                        }
+                    ),
+                    422,
+                )
+            try:
+                resume_plan(
+                    record=record,
+                    catalog=catalog,
+                    selected=selected,
+                    drive=drive,
+                )
+            except ResumeBlocked as exc:
+                return (
+                    jsonify(
+                        {
+                            "error": str(exc),
+                            "reason": exc.reason,
+                            "details": exc.details,
+                            "record": _record_public(app, record),
+                        }
+                    ),
+                    exc.status,
+                )
+            except DriveBusy as exc:
+                return jsonify({"error": str(exc), "reason": "drive_busy"}), 409
+            except ExecutionError as exc:
+                return jsonify({"error": str(exc)}), 500
+            return jsonify(_record_public(app, record))
+        finally:
+            lock.release()
+
+    @app.post("/api/run/<run_id>/resume-preview")
+    def api_run_resume_preview(run_id: str):
+        record = app.extensions["run_store"].get(run_id)
+        if record is None:
+            return jsonify({"error": "找不到该次执行记录，可能已过期。"}), 404
+        return jsonify(
+            {
+                "preview": preview_resume(
+                    record, app.extensions["tape_drive"]
+                ),
+                "record": _record_public(app, record),
+            }
+        )
 
     @app.get("/download/<run_id>/<int:index>")
     def download(run_id: str, index: int):
@@ -351,6 +478,28 @@ def create_app(*, volumes_dir: str | Path | None = None, testing: bool = False) 
         return render_template("error.html", title="禁止访问", message=str(error.description)), 403
 
     return app
+
+
+def _record_public(app: Flask, record: RunRecord) -> dict[str, Any]:
+    """Record payload plus a live resume preview (without touching the drive)."""
+    drive = app.extensions["tape_drive"]
+    preview = (
+        preview_resume(record, drive)
+        if record.resumable and record.status == "failed"
+        else {"available": False}
+    )
+    return record.to_public({"preview": preview})
+
+
+def _selected_for_record(catalog, record: RunRecord) -> list[CatalogFile] | None:
+    """Rebuild the original selection order from the stored plan."""
+    selected: list[CatalogFile] = []
+    for item in sorted(record.plan.get("files", []), key=lambda it: it["index"]):
+        file = catalog.files_by_id.get(item.get("id"))
+        if file is None:
+            return None
+        selected.append(file)
+    return selected
 
 
 def _parse_limit(value, name: str, minimum: int, maximum: int, errors: dict[str, str]):

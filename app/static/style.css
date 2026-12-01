@@ -295,6 +295,9 @@ button.ghost { background: transparent; }
 .badge.deliver { color: var(--ok); border-color: #2f6b4b; }
 .badge.unmount { color: var(--warn); }
 .badge.abort { color: var(--bad); border-color: #6b2f2f; }
+.badge.resume { color: var(--accent); border-color: var(--accent-2); background: #10202e; }
+.badge.resume_seek { color: var(--warn); }
+.result-step.resume { border-color: var(--accent-2); background: #101c28; }
 .result-step .detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .result-step .aside { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
 .result-step.abort { border-color: #6b2f2f; background: #241819; }
@@ -310,8 +313,7 @@ button.ghost { background: transparent; }
 .run-status.ok { border-color: #2f6b4b; background: #16241d; }
 .run-status.bad { border-color: #6b2f2f; background: #241819; }
 
-.downloads { margin-top: 16px; display: grid; gap: 8px; }
-.downloads h3 { margin-bottom: 2px; }
+.downloads { margin-top: 16px; display: grid; gap: 8px; }.downloads h3 { margin-bottom: 2px; }
 .download-item {
   display: flex;
   justify-content: space-between;
@@ -330,3 +332,34 @@ button.ghost { background: transparent; }
 .kv { font-family: var(--mono); font-size: 12px; color: var(--muted); }
 
 footer { color: var(--muted); font-size: 12px; text-align: center; padding: 0 20px 28px; }
+
+/* resume */
+.resume-panel {
+  margin-top: 16px;
+  border: 1px solid var(--accent-2);
+  background: #101c28;
+  border-radius: 11px;
+  padding: 14px 16px;
+}
+.resume-panel h3 { margin-bottom: 10px; color: var(--accent); }
+.retained-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.retained-grid .stat { background: #0e1822; border-color: #24374a; min-width: 150px; }
+.retained-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 5px; font-size: 12.5px; }
+.retained-list li { font-family: var(--mono); background: #0d1620; border: 1px solid #223243; border-radius: 8px; padding: 6px 10px; }
+.retained-list .kv { font-family: inherit; }
+.resume-target { display: grid; gap: 3px; margin-bottom: 10px; }
+.resume-blocked {
+  border: 1px solid #6b2f2f;
+  background: #241819;
+  border-radius: 9px;
+  padding: 11px 13px;
+  color: #ffb3ad;
+  font-size: 13px;
+}
+.resume-blocked strong { color: var(--bad); }
+.resume-blocked p { margin: 5px 0 0; }
+.resume-blocked .kv { color: #d7a8a3; }
+.resume-plan p { margin: 0 0 6px; font-size: 13px; }
+.resume-plan .kv { color: var(--muted); }
+.resume-history { margin-top: 10px; }
+.resume-history ul { margin: 6px 0 0; padding-left: 20px; font-size: 12.5px; }
