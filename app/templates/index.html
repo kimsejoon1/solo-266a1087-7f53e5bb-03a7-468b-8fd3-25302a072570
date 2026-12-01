@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>磁带恢复控制台</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="reel" aria-hidden="true"></span>
+      <div>
+        <h1>磁带恢复控制台</h1>
+        <p class="sub">单驱动器 · 只进不退 · {{ volume_count }} 卷样例磁带 · {{ file_count }} 个文件</p>
+      </div>
+    </div>
+    <div class="tape-count">样例数据合计 {{ '%.1f'|format(total_bytes / 1024) }} KiB</div>
+  </header>
+
+  <main>
+    <section class="panel" id="selection-panel">
+      <div class="panel-head">
+        <h2>1 · 选择文件并排定交付顺序</h2>
+        <div class="hint">最多 {{ max_selection }} 个；点击“加入”按顺序排队，也可用上下箭头调整。</div>
+      </div>
+      <div class="selection-layout">
+        <div class="volume-column">
+          {% for volume in volumes %}
+          <article class="volume-card" data-volume="{{ volume.id }}">
+            <header>
+              <h3>{{ volume.label }}</h3>
+              <span class="volume-meta">{{ volume.files|length }} 个文件 · {{ '%.1f'|format(volume.tar_size / 1024) }} KiB TAR</span>
+              <p class="volume-desc">{{ volume.description }}</p>
+            </header>
+            <ul class="file-list">
+              {% for file in volume.files %}
+              <li class="file-row" data-file-id="{{ file.id }}">
+                <div class="file-main">
+                  <span class="file-name">{{ file.name }}</span>
+                  <span class="file-note">{{ file.note }}</span>
+                </div>
+                <div class="file-stats">
+                  <span title="卷内偏移">{{ file.offset }} B</span>
+                  <span>{{ '%.1f'|format(file.size / 1024) }} KiB</span>
+                </div>
+                <button type="button" class="add-btn" data-id="{{ file.id }}">加入</button>
+              </li>
+              {% endfor %}
+            </ul>
+          </article>
+          {% endfor %}
+        </div>
+
+        <aside class="queue-card">
+          <h3>交付队列 <span id="queue-count">0</span>/{{ max_selection }}</h3>
+          <ol id="queue" class="queue" aria-live="polite"></ol>
+          <p id="queue-empty" class="empty">尚未选择文件。</p>
+          <button type="button" id="clear-queue" class="ghost">清空队列</button>
+
+          <div class="limits">
+            <label>
+              <span>挂载次数上限</span>
+              <input type="number" id="max-mounts" min="1" max="64" step="1" value="4">
+            </label>
+            <label>
+              <span>暂存字节上限（Byte）</span>
+              <input type="number" id="staging-limit" min="1" step="1" value="262144">
+            </label>
+            <p class="limits-tip">每次只挂一卷；卷内只能向卷尾读；重挂回到卷首。</p>
+          </div>
+
+          <div class="actions">
+            <button type="button" id="plan-btn" class="primary">生成恢复方案</button>
+          </div>
+          <p id="selection-error" class="error" role="alert"></p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="panel hidden" id="plan-panel">
+      <div class="panel-head">
+        <h2>2 · 恢复方案</h2>
+        <div class="hint" id="plan-summary"></div>
+      </div>
+      <div id="plan-body"></div>
+      <div class="run-options">
+        <h3>3 · 执行到样例卷</h3>
+        <label class="checkbox">
+          <input type="checkbox" id="fault-enabled">
+          <span>模拟读到一半出错（在本轮某次读取中途中断，之后只开放已交付文件）</span>
+        </label>
+        <label class="fault-target hidden" id="fault-target-wrap">
+          <span>出错文件</span>
+          <select id="fault-file"></select>
+          <span>中断位置（字节）</span>
+          <input type="number" id="fault-after" min="1" step="1" placeholder="留空 = 文件一半处">
+          <span class="fault-note">未指定字节位置时，默认在文件一半处中断。</span>
+        </label>
+        <div class="actions">
+          <button type="button" id="run-btn" class="primary">按方案执行</button>
+        </div>
+        <p id="run-error" class="error" role="alert"></p>
+      </div>
+    </section>
+
+    <section class="panel hidden" id="result-panel">
+      <div class="panel-head">
+        <h2>4 · 执行结果</h2>
+        <div class="hint" id="result-summary"></div>
+      </div>
+      <div id="result-body"></div>
+      <div id="downloads" class="downloads"></div>
+    </section>
+  </main>
+
+  <footer>
+    <span>样例磁带由 scripts/build_sample_volumes.py 生成；每次执行都会重新校验 SHA-256。</span>
+  </footer>
+
+  <script>
+    window.RECOVERY_DATA = {{ {
+      "files": files,
+      "maxSelection": max_selection,
+    } | tojson }};
+  </script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

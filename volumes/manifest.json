@@ -1,0 +1,92 @@
+{
+  "generated_by": "scripts/build_sample_volumes.py",
+  "format": 1,
+  "volumes": [
+    {
+      "volume_id": "tape-a",
+      "label": "A 卷 · ATLAS 设计备份",
+      "description": "项目设计与图档的周六全量备份。",
+      "tar_file": "tape-a.tar",
+      "tar_sha256": "ae678ea7803b507d9b571eab01cda2b90a6c74fdc5d4b9865e71c3f10e8df898",
+      "tar_size": 194560,
+      "files": [
+        {
+          "name": "atlas/design.md",
+          "size": 3600,
+          "offset": 512,
+          "sha256": "9c7604078383ca6d8082941511218e7ee5901bc61ec1077dc587588c1dc46c71",
+          "note": "设计说明定稿"
+        },
+        {
+          "name": "atlas/drawing.dxf",
+          "size": 180000,
+          "offset": 5120,
+          "sha256": "359e8ccd116c9126e91305af3a8b3eb40415318e99a9cec049d2751690496a10",
+          "note": "总装图（大文件）"
+        },
+        {
+          "name": "shared/glossary.txt",
+          "size": 5120,
+          "offset": 185856,
+          "sha256": "50d1b27397854ef5de2f372d4287d666b6632964c2c25f062ca62535cc91e0fb",
+          "note": "项目术语表"
+        }
+      ]
+    },
+    {
+      "volume_id": "tape-b",
+      "label": "B 卷 · ATLAS 模型备份",
+      "description": "三维模型与共享素材的周日增量备份。",
+      "tar_file": "tape-b.tar",
+      "tar_sha256": "15de6fdb545479cd497f5ce0d449275683748d134a3bf3bb57fdf36bf319eca9",
+      "tar_size": 194560,
+      "files": [
+        {
+          "name": "atlas/model.step",
+          "size": 96000,
+          "offset": 512,
+          "sha256": "538f711357b9e96e5e1f5252c3b6cc48161973dd8e87b421d9a66cec5d1ddf8a",
+          "note": "装配模型"
+        },
+        {
+          "name": "shared/logo.png",
+          "size": 24000,
+          "offset": 97280,
+          "sha256": "96f8983d6b9bb0c896a2ec16ce32562711e029f41cd0935c2d50db0de4ef1bed",
+          "note": "标识素材"
+        },
+        {
+          "name": "legacy/runbook.pdf",
+          "size": 64000,
+          "offset": 121856,
+          "sha256": "50f2ca28867d83af0a11afd3091b14260ecbf3af83c14470459532d020690d4c",
+          "note": "历史运行手册"
+        }
+      ]
+    },
+    {
+      "volume_id": "tape-c",
+      "label": "C 卷 · 报告与照片备份",
+      "description": "月度报告与现场照片的归档卷。",
+      "tar_file": "tape-c.tar",
+      "tar_sha256": "2eaaa4ad6dd350c1f1dba4706d7cbf86b5a9b500f44249e4542e8c092e79b7a4",
+      "tar_size": 174080,
+      "files": [
+        {
+          "name": "atlas/report.pdf",
+          "size": 120000,
+          "offset": 512,
+          "sha256": "52760e87918c63aef1ee65dc04c5d325efd6a78daa3a03b697544c78042eb2a9",
+          "note": "月度评审报告"
+        },
+        {
+          "name": "shared/photo.jpg",
+          "size": 48000,
+          "offset": 121344,
+          "sha256": "55ebaefface1329ac3aee1c3a263f725ce14392fcad08fc05d9a66e9211b22a8",
+          "note": "现场照片"
+        }
+      ]
+    }
+  ]
+}

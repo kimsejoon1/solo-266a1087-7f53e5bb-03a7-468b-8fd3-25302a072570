@@ -1,0 +1,20 @@
+services:
+  tape-recovery:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: tape-recovery-console:local
+    container_name: tape-recovery-console
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      VOLUMES_DIR: /app/volumes
+    volumes:
+      # Optional: mount a different set of generated TAR tapes read-only.
+      - ./volumes:/app/volumes:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
